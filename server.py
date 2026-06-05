@@ -1,7 +1,14 @@
 import json
 import socket
+from pprint import pprint
+
 from diffie_hellaman import DiffieHellman
-from utilities import is_valid,receiver_payload_generator
+from utilities import is_valid,receiver_payload_generator_on_success,receiver_payload_generator_on_faliure
+from ecdsa import SigningKey, NIST256p
+
+#receiver private and public keys
+receiver_private_key = SigningKey.generate(curve=NIST256p)
+receiver_public_key = receiver_private_key.verifying_key.to_string()
 
 #'0.0.0.0' - listening on all the interfaces
 HOST = '0.0.0.0'
@@ -28,31 +35,38 @@ while (True):
     #convert json string to a dictionary
     message = json.loads(client_sock.recv(1024).decode())
 
-    print(f" received from sender :{message} ")
+    print(" received from sender:")
+    pprint(message)
+    print("\n")
 
     if(is_valid(message,used_nonces)):
 
         p = message["p"]
         g = message["g"]
-        sender_public_key = message["public_key"]
+        sender_DH_public_key = message["DH_public_key"]
 
         receiver = DiffieHellman(p,g)
-        receiver_public_key = receiver.generate_key_pair()
+        receiver_DH_public_key = receiver.generate_key_pair()
 
-        response = receiver_payload_generator(True,receiver_public_key)
-        print(f" sent to sender :{json.dumps(response)}")
+        signature = receiver_private_key.sign(str(receiver_DH_public_key).encode())
+        response = receiver_payload_generator_on_success(receiver_public_key,signature,True,receiver_DH_public_key)
+        print(" sent to sender:")
+        pprint(json.dumps(response))
+        print("\n")
 
         client_sock.send(json.dumps(response).encode())
 
-        shared_secret = receiver.compute_shared_secret(sender_public_key)
+        shared_secret = receiver.compute_shared_secret(sender_DH_public_key)
 
         print("Shared secret:", shared_secret)
         print("key exchange successful")
         print("*************************")
         client_sock.close()
     else:
-        response = receiver_payload_generator()
-        print(f" sent to sender :{json.dumps(response)}")
+        response = receiver_payload_generator_on_faliure()
+        print(" sent to sender :")
+        pprint(json.dumps(response))
+        print("\n")
         client_sock.send(json.dumps(response).encode())
         print("key exchange failed")
         print("*************************")
